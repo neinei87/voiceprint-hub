@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0b0f19" />
+<title>Voiceprint AI Hub</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --card: #131b2e;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --text: #f3f6ff;
+    --muted: #8fa0bf;
+    --accent: #3b82f6;
+    --accent-glow: rgba(59, 130, 246, 0.35);
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 680px; margin: 0 auto; padding-bottom: 40px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px; padding: 4px 2px;
+  }
+  h1 { font-size: 1.25rem; margin: 0; letter-spacing: -0.02em; }
+  .pill {
+    font-size: 0.72rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,255,255,0.06); color: var(--muted); border: 1px solid var(--card-border);
+  }
+  .pill.live { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(16,185,129,0.35); }
+  .pill.locked { background: rgba(59,130,246,0.16); color: #93c5fd; border-color: rgba(59,130,246,0.35); }
+  .card {
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 16px; padding: 16px; margin-bottom: 14px;
+  }
+  .card h2 {
+    font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); margin: 0 0 12px 0;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button {
+    appearance: none; border: 1px solid var(--card-border);
+    background: #1c2742; color: var(--text);
+    padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 0.88rem;
+    cursor: pointer; transition: transform 0.08s ease, background 0.15s ease;
+  }
+  button:active { transform: scale(0.97); }
+  button.primary { background: var(--accent); border-color: transparent; box-shadow: 0 4px 14px var(--accent-glow); }
+  button.ok { background: var(--ok); color: #052e16; border-color: transparent; }
+  button.danger { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  canvas {
+    width: 100%; height: 84px; background: #090d16;
+    border-radius: 10px; border: 1px solid var(--card-border); display: block; margin-bottom: 12px;
+  }
+  .meter-wrap { margin-top: 10px; }
+  .meter-label { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  .meter {
+    height: 10px; background: #090d16; border-radius: 999px; overflow: hidden;
+    border: 1px solid var(--card-border);
+  }
+  .meter-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.12s linear, background 0.15s ease; }
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin: 10px 0 4px; }
+  input[type="text"], input[type="url"], input[type="range"] {
+    width: 100%; background: #090d16; color: var(--text);
+    border: 1px solid var(--card-border); border-radius: 9px; padding: 9px 11px; font-size: 0.88rem;
+  }
+  input[type="range"] { padding: 4px 0; border: none; background: transparent; }
+  .log {
+    max-height: 190px; overflow-y: auto; background: #090d16;
+    border: 1px solid var(--card-border); border-radius: 10px; padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+  }
+  .log-entry { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .log-entry:last-child { border-bottom: none; }
+  .tag-ok { color: #6ee7b7; }
+  .tag-bad { color: #fca5a5; }
+  .tag-info { color: #93c5fd; }
+  .small { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Voiceprint AI Hub</h1>
+      <div class="small" style="margin-top:2px;">Local speaker-locked listener • Web Audio + Speech</div>
+    </div>
+    <span id="statusPill" class="pill">Idle</span>
+  </header>
+
+  <section class="card">
+    <h2>1. Live Mic & Voice Match</h2>
+    <canvas id="scope" width="640" height="84"></canvas>
+    <div class="row">
+      <button id="enrollBtn" class="primary">Enroll Sample (0/3)</button>
+      <button id="listenBtn" class="ok" disabled>Start Listening</button>
+      <button id="clearBtn" class="danger">Reset Print</button>
+    </div>
+    <div class="meter-wrap">
+      <div class="meter-label">
+        <span>Speaker Match Score</span>
+        <span id="scoreText">0% (Threshold: 82%)</span>
+      </div>
+      <div class="meter"><div id="scoreBar" class="meter-fill"></div></div>
+    </div>
+    <label for="thresholdSlider">Voice Match Threshold (<span id="threshVal">82</span>%)</label>
+    <input id="thresholdSlider" type="range" min="60" max="96" value="82" />
+    <div class="small">
+      Tap <strong>Enroll Sample</strong> and speak naturally for 2.5 seconds (3 times). Keep your phone ~1 ft away in a quiet spot.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Command Routing & Pushcut Bridge</h2>
+    <label for="pushcutUrl">Pushcut Webhook URL (optional)</label>
+    <input id="pushcutUrl" type="url" placeholder="https://api.pushcut.io/SECRET/notifications/VoiceCommand" />
+    <div class="grid-2">
+      <div>
+        <label for="triggerWord">Trigger Keyword</label>
+        <input id="triggerWord" type="text" value="hub" placeholder="e.g. hub" />
+      </div>
+      <div>
+        <label for="shortcutName">iOS Shortcut Name</label>
+        <input id="shortcutName" type="text" placeholder="e.g. Run opsOg Hub" />
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <button id="saveCfgBtn">Save Settings</button>
+      <button id="testPushBtn">Test Pushcut Webhook</button>
+      <button id="runShortcutBtn">Open Shortcut</button>
+    </div>
+    <div class="small">
+      When listening, if a spoken phrase matches <strong>your voiceprint</strong> AND includes your trigger keyword, it fires Pushcut and logs the command.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Verification & Transcript Log</h2>
+    <div id="log" class="log"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const STORAGE_PRINT = 'voiceprint_hub_profile_v1';
+  const STORAGE_CFG = 'voiceprint_hub_cfg_v1';
+
+  const statusPill = document.getElementById('statusPill');
+  const enrollBtn = document.getElementById('enrollBtn');
+  const listenBtn = document.getElementById('listenBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const scoreBar = document.getElementById('scoreBar');
+  const scoreText = document.getElementById('scoreText');
+  const thresholdSlider = document.getElementById('thresholdSlider');
+  const threshVal = document.getElementById('threshVal');
+  const pushcutUrl = document.getElementById('pushcutUrl');
+  const triggerWord = document.getElementById('triggerWord');
+  const shortcutName = document.getElementById('shortcutName');
+  const saveCfgBtn = document.getElementById('saveCfgBtn');
+  const testPushBtn = document.getElementById('testPushBtn');
+  const runShortcutBtn = document.getElementById('runShortcutBtn');
+  const logEl = document.getElementById('log');
+  const canvas = document.getElementById('scope');
+  const ctx2d = canvas.getContext('2d');
+
+  let audioCtx = null, analyser = null, micStream = null, rafId = null;
+  let recognition = null, isListening = false, isEnrolling = false;
+  let samples = [];
+  let voiceprint = null;
+  let lastScore = 0;
+
+  function log(msg, type = 'info') {
+    const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const row = document.createElement('div');
+    row.className = 'log-entry';
+    row.innerHTML = `<span style="color:#64748b">[${t}]</span> <span class="tag-${type}">${msg}</span>`;
+    logEl.prepend(row);
+  }
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_PRINT) || 'null');
+      if (saved && Array.isArray(saved.vector)) {
+        voiceprint = saved.vector;
+        samples = saved.samples || [];
+      }
+      const cfg = JSON.parse(localStorage.getItem(STORAGE_CFG) || 'null');
+      if (cfg) {
+        pushcutUrl.value = cfg.pushcutUrl || '';
+        triggerWord.value = cfg.triggerWord || 'hub';
+        shortcutName.value = cfg.shortcutName || '';
+        thresholdSlider.value = cfg.threshold || 82;
+        threshVal.textContent = thresholdSlider.value;
+      }
+    } catch (e) {}
+    refreshUI();
+  }
+
+  function saveState() {
+    if (voiceprint) {
+      localStorage.setItem(STORAGE_PRINT, JSON.stringify({ vector: voiceprint, samples }));
+    } else {
+      localStorage.removeItem(STORAGE_PRINT);
+    }
+    localStorage.setItem(STORAGE_CFG, JSON.stringify({
+      pushcutUrl: pushcutUrl.value.trim(),
+      triggerWord: triggerWord.value.trim().toLowerCase() || 'hub',
+      shortcutName: shortcutName.value.trim(),
+      threshold: Number(thresholdSlider.value)
+    }));
+  }
+
+  function refreshUI() {
+    const count = voiceprint ? 3 : samples.length;
+    enrollBtn.textContent = voiceprint ? 'Re-Enroll Sample (3/3)' : `Enroll Sample (${count}/3)`;
+    listenBtn.disabled = !voiceprint;
+    listenBtn.textContent = isListening ? 'Stop Listening' : 'Start Listening';
+    statusPill.textContent = isEnrolling ? 'Enrolling...' : (isListening ? 'Listening (Voice-Locked)' : (voiceprint ? 'Voiceprint Ready' : 'Not Enrolled'));
+    statusPill.className = 'pill ' + (isListening ? 'live' : (voiceprint ? 'locked' : ''));
+    scoreText.textContent = `${Math.round(lastScore * 100)}% (Threshold: ${thresholdSlider.value}%)`;
+  }
+
+  async function ensureMic() {
+    if (audioCtx && micStream) return;
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+    drawScope();
+  }
+
+  function drawScope() {
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const render = () => {
+      rafId = requestAnimationFrame(render);
+      analyser.getByteFrequencyData(data);
+      ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+      const bars = 48;
+      const step = Math.floor(data.length / bars);
+      const bw = canvas.width / bars;
+      for (let i = 0; i < bars; i++) {
+        const v = data[i * step] / 255;
+        const h = Math.max(3, v * (canvas.height - 10));
+        ctx2d.fillStyle = isListening ? '#10b981' : (isEnrolling ? '#f59e0b' : '#3b82f6');
+        ctx2d.fillRect(i * bw + 1, canvas.height - h - 2, bw - 3, h);
+      }
+    };
+    render();
+  }
+
+  function getNormalizedFrame() {
+    const bins = 32;
+    const raw = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(raw);
+    const vec = new Array(bins).fill(0);
+    const group = Math.floor(raw.length / bins);
+    let energy = 0;
+    for (let i = 0; i < bins; i++) {
+      let sum = 0;
+      for (let j = 0; j < group; j++) sum += raw[i * group + j];
+      vec[i] = sum / group;
+      energy += vec[i];
+    }
+    if (energy < 180) return null; // silence gate
+    const norm = Math.sqrt(vec.reduce((a, b) => a + b * b, 0)) || 1;
+    return vec.map(x => x / norm);
+  }
+
+  function averageVectors(list) {
+    const len = list[0].length;
+    const out = new Array(len).fill(0);
+    list.forEach(v => v.forEach((x, i) => out[i] += x));
+    const norm = Math.sqrt(out.reduce((a, b) => a + b * b, 0)) || 1;
+    return out.map(x => x / norm);
+  }
+
+  function cosineSimilarity(a, b) {
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+    return dot / (Math.sqrt(na) * Math.sqrt(nb) || 1);
+  }
+
+  function updateScore(score) {
+    lastScore = score;
+    const pct = Math.round(score * 100);
+    const thresh = Number(thresholdSlider.value);
+    scoreBar.style.width = `${pct}%`;
+    scoreBar.style.background = pct >= thresh ? '#10b981' : (pct >= thresh - 12 ? '#f59e0b' : '#ef4444');
+    scoreText.textContent = `${pct}% (Threshold: ${thresh}%)`;
+  }
+
+  enrollBtn.addEventListener('click', async () => {
+    try {
+      await ensureMic();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      isEnrolling = true;
+      enrollBtn.disabled = true;
+      refreshUI();
+      log('Recording 2.5s voice sample... speak now.', 'info');
+
+      const frames = [];
+      const end = performance.now() + 2500;
+      const timer = setInterval(() => {
+        const f = getNormalizedFrame();
+        if (f) frames.push(f);
+        if (performance.now() >= end) {
+          clearInterval(timer);
+          isEnrolling = false;
+          enrollBtn.disabled = false;
+          if (frames.length < 4) {
+            log('Sample too quiet — try speaking closer to the mic.', 'bad');
+            refreshUI();
+            return;
+          }
+          const sampleVec = averageVectors(frames);
+          if (voiceprint) { samples = [sampleVec]; voiceprint = null; }
+          else samples.push(sampleVec);
+          if (samples.length >= 3) {
+            voiceprint = averageVectors(samples);
+            log('Voiceprint locked in (3/3 samples saved locally).', 'ok');
+          } else {
+            log(`Sample ${samples.length}/3 captured.`, 'ok');
+          }
+          saveState();
+          refreshUI();
+        }
+      }, 60);
+    } catch (e) {
+      isEnrolling = false;
+      enrollBtn.disabled = false;
+      log('Mic access denied: ' + e.message, 'bad');
+      refreshUI();
+    }
+  });
+
+  async function firePushcut(title, text, inputVal = '') {
+    const url = pushcutUrl.value.trim();
+    if (!url) return;
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, text, input: inputVal })
+      });
+      log(`Pushcut sent: "${text}"`, 'ok');
+    } catch (e) {
+      log(`Pushcut error: ${e.message}`, 'bad');
+    }
+  }
+
+  function startSpeech() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { log('SpeechRecognition not supported in this browser.', 'bad'); return; }
+    recognition = new SR();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+    recognition.onresult = (ev) => {
+      const text = ev.results[ev.results.length - 1][0].transcript.trim();
+      const lower = text.toLowerCase();
+      const thresh = Number(thresholdSlider.value) / 100;
+      const kw = (triggerWord.value.trim().toLowerCase() || 'hub');
+      const matched = lastScore >= thresh;
+
+      if (!matched) {
+        log(`Ignored (voice mismatch ${Math.round(lastScore * 100)}%): "${text}"`, 'bad');
+        return;
+      }
+      log(`Verified (${Math.round(lastScore * 100)}%): "${text}"`, 'ok');
+      if (lower.includes(kw)) {
+        firePushcut('Voiceprint AI Hub', text, text);
+      }
+    };
+    recognition.onerror = (e) => { if (e.error !== 'no-speech') log('Speech: ' + e.error, 'bad'); };
+    recognition.onend = () => { if (isListening) try { recognition.start(); } catch (_) {} };
+    recognition.start();
+  }
+
+  let matchTimer = null;
+  listenBtn.addEventListener('click', async () => {
+    if (isListening) {
+      isListening = false;
+      clearInterval(matchTimer);
+      if (recognition) { try { recognition.stop(); } catch (_) {} }
+      refreshUI();
+      log('Listener paused.', 'info');
+      return;
+    }
+    try {
+      await ensureMic();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      isListening = true;
+      refreshUI();
+      log('Voice-locked listening active.', 'ok');
+      startSpeech();
+      matchTimer = setInterval(() => {
+        const f = getNormalizedFrame();
+        if (f && voiceprint) updateScore(cosineSimilarity(f, voiceprint));
+      }, 90);
+    } catch (e) {
+      log('Unable to start listener: ' + e.message, 'bad');
+    }
+  });
+
+  clearBtn.addEventListener('click', () => {
+    voiceprint = null; samples = []; lastScore = 0; isListening = false;
+    if (recognition) try { recognition.stop(); } catch (_) {}
+    clearInterval(matchTimer);
+    saveState(); updateScore(0); refreshUI();
+    log('Voiceprint cleared.', 'info');
+  });
+
+  thresholdSlider.addEventListener('input', () => {
+    threshVal.textContent = thresholdSlider.value;
+    updateScore(lastScore);
+    saveState();
+  });
+
+  saveCfgBtn.addEventListener('click', () => { saveState(); log('Settings saved.', 'ok'); });
+  testPushBtn.addEventListener('click', () => firePushcut('Voiceprint Hub Test', 'Webhook verified', 'test'));
+  runShortcutBtn.addEventListener('click', () => {
+    const name = shortcutName.value.trim();
+    if (!name) { log('Enter a Shortcut name first.', 'bad'); return; }
+    window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}`;
+  });
+
+  loadState();
+  log('Hub ready. Enroll 3 samples to lock in your voiceprint.', 'info');
+})();
+</script>
+</body>
+</html>
