@@ -1,0 +1,16 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+*credentials*
+*token*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Dependencies / build
+node_modules/
